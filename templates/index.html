@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#202123" />
+  <title>ChatBox</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #343541; --sidebar: #202123; --hover: #2a2b32; --border: #4d4d4f;
+      --text: #ececf1; --muted: #8e8ea0; --accent: #10a37f; --user: #444654;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+    html, body {
+      height: 100%; height: 100dvh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    body { display: flex; overflow: hidden; }
+    .overlay { display: none; }
+    .sidebar {
+      width: 260px; max-width: 85vw; background: var(--sidebar);
+      display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
+      padding: 12px; padding-top: calc(12px + var(--safe-top));
+      padding-bottom: calc(12px + var(--safe-bottom));
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; padding: 6px 4px 10px; }
+    .close-sidebar { display: none; margin-left: auto; }
+    .history-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 4px; }
+    .history { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 4px; }
+    .history-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-height: 44px; padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px;
+    }
+    .history-item.active, .history-item:hover { background: var(--hover); }
+    .history-item span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .del-one { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 22px; min-width: 36px; min-height: 36px; }
+    .btn {
+      border: 1px solid var(--border); background: transparent; color: var(--text);
+      border-radius: 8px; min-height: 44px; padding: 10px 12px; cursor: pointer; font-size: 14px;
+    }
+    .btn:hover { background: var(--hover); }
+    .btn.clear { color: #e50e0e; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .topbar {
+      display: none; align-items: center; gap: 8px; padding: 8px 10px;
+      padding-top: calc(8px + var(--safe-top)); border-bottom: 1px solid var(--border); background: var(--sidebar);
+    }
+    .topbar-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; overflow: hidden; }
+    .topbar-brand span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .icon-btn {
+      border: 0; background: transparent; color: var(--text); width: 44px; height: 44px;
+      font-size: 22px; border-radius: 8px; cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--hover); }
+    .chat { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
+    .empty {
+      min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; color: var(--muted); padding: 24px; text-align: center;
+    }
+    .empty h1 { color: var(--text); font-weight: 600; }
+    .msg { padding: 16px 18%; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+    .msg.user { background: var(--user); }
+    .role { font-size: 12px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+    .cursor { display: inline-block; width: 8px; height: 1em; background: var(--accent); margin-left: 2px; vertical-align: text-bottom; animation: blink .9s infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    .composer {
+      display: flex; gap: 8px; padding: 12px 18% 16px;
+      padding-bottom: calc(16px + var(--safe-bottom)); background: var(--bg);
+    }
+    .composer input {
+      flex: 1; background: #40414f; border: 1px solid var(--border); color: var(--text);
+      border-radius: 12px; padding: 14px 16px; font-size: 16px; outline: none; min-width: 0;
+    }
+    .composer input:focus { border-color: var(--accent); }
+    .composer button {
+      background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 0 16px;
+      min-width: 64px; min-height: 48px; cursor: pointer; font-weight: 600; font-size: 15px;
+    }
+    .composer button:disabled { opacity: .5; cursor: not-allowed; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg[hidden] { display: none; }
+    .modal {
+      width: 100%; max-width: 420px; background: var(--sidebar); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal h2 { font-size: 18px; }
+    .modal p, .modal label { color: var(--muted); font-size: 13px; }
+    .modal input, .modal select {
+      width: 100%; background: #40414f; border: 1px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 12px; font-size: 16px;
+    }
+    .modal-actions { display: flex; gap: 8px; margin-top: 6px; }
+    .modal-actions .btn { flex: 1; }
+    .warn { color: #f2c4c4; font-size: 13px; }
+    @media (max-width: 800px) {
+      .overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; }
+      .overlay[hidden] { display: none; }
+      .sidebar {
+        position: fixed; top: 0; left: 0; bottom: 0; z-index: 30;
+        transform: translateX(-105%); transition: transform .22s ease;
+        box-shadow: 8px 0 24px rgba(0,0,0,.35);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .close-sidebar { display: block; }
+      .topbar { display: flex; }
+      .msg, .composer { padding-left: 12px; padding-right: 12px; }
+      .composer {
+        padding-left: calc(12px + var(--safe-left));
+        padding-right: calc(12px + var(--safe-right));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="overlay" hidden></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <rect x="2" y="4" width="28" height="20" rx="6" fill="#10a37f"/>
+        <path d="M10 24 L10 29 L16 24 Z" fill="#10a37f"/>
+        <circle cx="11" cy="14" r="2" fill="#fff"/>
+        <circle cx="16" cy="14" r="2" fill="#fff"/>
+        <circle cx="21" cy="14" r="2" fill="#fff"/>
+      </svg>
+      <span>Pavan's Bot</span>
+      <button class="icon-btn close-sidebar" id="closeSidebar" type="button" aria-label="Close">×</button>
+    </div>
+    <button class="btn" id="newChatBtn" type="button"><strong>+ New chat</strong></button>
+    <button class="btn" id="settingsBtn" type="button"><strong>Settings (API)</strong></button>
+    <div class="history-label">History</div>
+    <div class="history" id="history"></div>
+    <button class="btn clear" id="clearBtn" type="button">Clear history</button>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="menuBtn" type="button" aria-label="Open history">☰</button>
+      <div class="topbar-brand">
+        <span id="topTitle">Pavan's Bot</span>
+      </div>
+      <button class="icon-btn" id="settingsBtn2" type="button" aria-label="Settings">⚙️</button>
+    </header>
+
+    <div class="chat" id="chat">
+      <div class="empty" id="empty">
+        <h1> Pavan's Bot</h1>
+        <p>Open Settings, add an API key, then ask anything.</p>
+      </div>
+    </div>
+
+    <form class="composer" id="composer">
+      <input id="prompt" type="text" autocomplete="off" enterkeyhint="send" placeholder="Message ChatBox…" aria-label="Message" />
+      <button type="submit" id="sendBtn">Send</button>
+    </form>
+  </main>
+
+  <div class="modal-bg" id="modal" hidden>
+    <div class="modal">
+      <h2>AI settings</h2>
+      <p>Free option: Groq. Create a key at console.groq.com/keys</p>
+      <label>Provider</label>
+      <select id="provider">
+        <option value="groq">Groq (free)</option>
+        <option value="openai">OpenAI</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="ollama">Ollama (local)</option>
+        <option value="custom">Custom OpenAI-compatible</option>
+      </select>
+      <label>API key</label>
+      <input id="apiKey" type="password" placeholder="gsk_... or sk-..." />
+      <label>Model</label>
+      <input id="model" type="text" />
+      <label>Base URL</label>
+      <input id="baseUrl" type="text" />
+      <p class="warn" id="settingsMsg"></p>
+      <div class="modal-actions">
+        <button class="btn" id="cancelSettings" type="button">Close</button>
+        <button class="btn primary" id="saveSettings" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DATA_KEY = "chatbox-data-v2";
+    const CFG_KEY = "chatbox-cfg-v2";
+    const SYSTEM = "You are ChatBox, a helpful, concise AI assistant like ChatGPT. Remember the conversation. If you are unsure, say so. Use plain language.";
+
+    const PRESETS = {
+      groq: { base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
+      openai: { base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+      openrouter: { base: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
+      ollama: { base: "http://127.0.0.1:11434/v1", model: "llama3.2" },
+      custom: { base: "http://127.0.0.1:11434/v1", model: "llama3.2" }
+    };
+
+    const historyEl = document.getElementById("history");
+    const chatEl = document.getElementById("chat");
+    const emptyEl = document.getElementById("empty");
+    const form = document.getElementById("composer");
+    const promptEl = document.getElementById("prompt");
+    const sendBtn = document.getElementById("sendBtn");
+    const sidebar = document.getElementById("sidebar");
+    const overlay = document.getElementById("overlay");
+    const topTitle = document.getElementById("topTitle");
+    const modal = document.getElementById("modal");
+
+    let data = loadJSON(DATA_KEY, { conversations: [], currentId: null });
+    let cfg = loadJSON(CFG_KEY, { provider: "groq", apiKey: "", model: PRESETS.groq.model, baseUrl: PRESETS.groq.base });
+    let currentId = data.currentId || null;
+    let sending = false;
+
+    function loadJSON(key, fallback) {
+      try { return Object.assign(fallback, JSON.parse(localStorage.getItem(key) || "null")); }
+      catch { return fallback; }
+    }
+    function save() {
+      data.currentId = currentId;
+      localStorage.setItem(DATA_KEY, JSON.stringify(data));
+    }
+    function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+    function isMobile() { return window.matchMedia("(max-width: 800px)").matches; }
+    function openSidebar() { sidebar.classList.add("open"); overlay.hidden = false; }
+    function closeMenu() { sidebar.classList.remove("open"); overlay.hidden = true; }
+    function setTitle(t) { topTitle.textContent = t || "ChatBox"; }
+
+    function showEmpty() {
+      chatEl.innerHTML = "";
+      emptyEl.style.display = "flex";
+      emptyEl.querySelector("p").textContent = cfg.apiKey || cfg.provider === "ollama"
+        ? "Ask anything. Your chats are saved in history."
+        : "Open Settings, add an API key, then ask anything.";
+      chatEl.appendChild(emptyEl);
+      setTitle("ChatBox");
+    }
+
+    function renderMessages(messages) {
+      emptyEl.style.display = "none";
+      chatEl.innerHTML = "";
+      messages.forEach(m => addBubble(m.role, m.content));
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function addBubble(role, content) {
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      const r = document.createElement("div");
+      r.className = "role";
+      r.textContent = role === "user" ? "You" : "ChatBox";
+      const body = document.createElement("div");
+      body.className = "body";
+      body.textContent = content;
+      div.append(r, body);
+      chatEl.appendChild(div);
+      return body;
+    }
+
+    function renderHistory() {
+      historyEl.innerHTML = "";
+      if (!data.conversations.length) {
+        historyEl.innerHTML = '<p style="color:#8e8ea0;padding:8px;font-size:13px;">Nothing searched yet</p>';
+        return;
+      }
+      data.conversations.forEach(c => {
+        const row = document.createElement("div");
+        row.className = "history-item" + (c.id === currentId ? " active" : "");
+        const span = document.createElement("span");
+        span.textContent = c.title;
+        const del = document.createElement("button");
+        del.className = "del-one"; del.type = "button"; del.textContent = "×";
+        del.onclick = e => {
+          e.stopPropagation();
+          data.conversations = data.conversations.filter(x => x.id !== c.id);
+          if (currentId === c.id) { currentId = null; showEmpty(); }
+          save(); renderHistory();
+        };
+        row.onclick = e => {
+          if (e.target === del) return;
+          openConversation(c.id);
+          if (isMobile()) closeMenu();
+        };
+        row.append(span, del);
+        historyEl.appendChild(row);
+      });
+    }
+
+    function openConversation(id) {
+      currentId = id;
+      const conv = data.conversations.find(c => c.id === id);
+      setTitle(conv ? conv.title : "ChatBox");
+      save(); renderHistory();
+      if (!conv || !conv.messages.length) showEmpty();
+      else renderMessages(conv.messages);
+    }
+
+    function newChat() {
+      const conv = { id: Date.now(), title: "New chat", messages: [] };
+      data.conversations.unshift(conv);
+      currentId = conv.id;
+      save(); renderHistory(); showEmpty();
+      if (isMobile()) closeMenu();
+      promptEl.focus();
+      return conv;
+    }
+
+    function currentConv() {
+      return data.conversations.find(c => c.id === currentId);
+    }
+
+    function fillSettings() {
+      document.getElementById("provider").value = cfg.provider || "groq";
+      document.getElementById("apiKey").value = cfg.apiKey || "";
+      document.getElementById("model").value = cfg.model || "";
+      document.getElementById("baseUrl").value = cfg.baseUrl || "";
+      document.getElementById("settingsMsg").textContent = "";
+    }
+
+    function applyProvider() {
+      const p = document.getElementById("provider").value;
+      const preset = PRESETS[p];
+      document.getElementById("baseUrl").value = preset.base;
+      document.getElementById("model").value = preset.model;
+    }
+
+    async function askAI(historyMessages, onDelta) {
+      if (!cfg.apiKey && cfg.provider !== "ollama") {
+        throw new Error("Add an API key in Settings. Groq is free.");
+      }
+      const messages = [{ role: "system", content: SYSTEM }].concat(
+        historyMessages.map(m => ({ role: m.role, content: m.content }))
+      );
+      const headers = { "Content-Type": "application/json" };
+      if (cfg.apiKey) headers.Authorization = "Bearer " + cfg.apiKey;
+      if (cfg.provider === "openrouter") {
+        headers["HTTP-Referer"] = location.origin || "http://localhost";
+        headers["X-Title"] = "ChatBox";
+      }
+      const res = await fetch(cfg.baseUrl.replace(/\/$/, "") + "/chat/completions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model: cfg.model, messages, stream: true, temperature: 0.7 })
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error("API error " + res.status + ": " + t.slice(0, 300));
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "", full = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split("\n");
+        buf = parts.pop();
+        for (const line of parts) {
+          const s = line.trim();
+          if (!s.startsWith("data:")) continue;
+          const payload = s.slice(5).trim();
+          if (payload === "[DONE]") continue;
+          try {
+            const json = JSON.parse(payload);
+            const piece = json.choices?.[0]?.delta?.content || "";
+            if (piece) { full += piece; onDelta(full); }
+          } catch {}
+        }
+      }
+      if (!full) throw new Error("Empty reply. Check model name and API key.");
+      return full;
+    }
+
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = promptEl.value.trim();
+      if (!text || sending) return;
+      sending = true; sendBtn.disabled = true;
+      if (!currentId) newChat();
+      const conv = currentConv();
+      conv.messages.push({ role: "user", content: text });
+      if (conv.title === "New chat") conv.title = text.slice(0, 40) + (text.length > 40 ? "…" : "");
+      promptEl.value = "";
+      setTitle(conv.title);
+      data.conversations = [conv, ...data.conversations.filter(c => c.id !== conv.id)];
+      save(); renderHistory(); renderMessages(conv.messages);
+
+      const body = addBubble("assistant", "");
+      const cursor = document.createElement("span");
+      cursor.className = "cursor";
+      body.appendChild(cursor);
+      try {
+        const answer = await askAI(conv.messages, full => {
+          body.textContent = full;
+          body.appendChild(cursor);
+          chatEl.scrollTop = chatEl.scrollHeight;
+        });
+        cursor.remove();
+        body.textContent = answer;
+        conv.messages.push({ role: "assistant", content: answer });
+        save();
+      } catch (err) {
+        cursor.remove();
+        body.textContent = err.message;
+        conv.messages.push({ role: "assistant", content: body.textContent });
+        save();
+      } finally {
+        sending = false; sendBtn.disabled = false; promptEl.focus();
+      }
+    };
+
+    document.getElementById("menuBtn").onclick = openSidebar;
+    document.getElementById("closeSidebar").onclick = closeMenu;
+    overlay.onclick = closeMenu;
+    document.getElementById("newChatBtn").onclick = newChat;
+    document.getElementById("clearBtn").onclick = () => {
+      if (!confirm("Clear all search history?")) return;
+      data.conversations = []; currentId = null; save(); renderHistory(); showEmpty();
+      if (isMobile()) closeMenu();
+    };
+    function openSettings() { fillSettings(); modal.hidden = false; }
+    document.getElementById("settingsBtn").onclick = openSettings;
+    document.getElementById("settingsBtn2").onclick = openSettings;
+    document.getElementById("cancelSettings").onclick = () => { modal.hidden = true; };
+    document.getElementById("provider").onchange = applyProvider;
+    document.getElementById("saveSettings").onclick = () => {
+      cfg.provider = document.getElementById("provider").value;
+      cfg.apiKey = document.getElementById("apiKey").value.trim();
+      cfg.model = document.getElementById("model").value.trim();
+      cfg.baseUrl = document.getElementById("baseUrl").value.trim();
+      saveCfg();
+      modal.hidden = true;
+      if (!currentId || !currentConv()?.messages.length) showEmpty();
+    };
+    window.addEventListener("resize", () => { if (!isMobile()) closeMenu(); });
+
+    renderHistory();
+    if (currentId && data.conversations.some(c => c.id === currentId)) openConversation(currentId);
+    else showEmpty();
+    if (!cfg.apiKey && cfg.provider !== "ollama") setTimeout(openSettings, 400);
+    promptEl.focus();
+  </script>
+</body>
+</html>
